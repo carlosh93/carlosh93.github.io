@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>try { if (localStorage.getItem("dark_mode") === "1") document.documentElement.dataset.theme = "dark"; } catch (e) {}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy-Preserving Video Understanding with Small Vision-Language Models</title>
+<style>
+:root {
+  --bg: #f7f6f2; --panel: #ffffff; --ink: #1d2126; --muted: #5d6670; --line: #e2e0d8;
+  --accent: #C34E35; --accent-soft: #FCF0EC; --ours: #C34E35; --ref: #6b7380;
+  --chat-user: #1d2126; --chat-user-ink: #ffffff; --chat-bot: #f1efe9;
+  --approved: #2f7d4f; --held: #2f5d9a; --sensitive: #a3302c;
+}
+:root[data-theme="dark"] {
+    --bg: #15171a; --panel: #1d2024; --ink: #eceae4; --muted: #a2a8b0; --line: #30343a;
+    --accent: #E2715A; --accent-soft: #3a221d; --ours: #E2715A; --ref: #9aa1ab;
+    --chat-user: #eceae4; --chat-user-ink: #15171a; --chat-bot: #262a30;
+    --approved: #6cc08f; --held: #7fa8e0; --sensitive: #e8817b;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 16px 64px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.01em; }
+h2 { font-size: 22px; margin: 0 0 6px; letter-spacing: -0.01em; }
+h3 { font-size: 15px; margin: 0 0 8px; }
+p { margin: 0 0 10px; }
+.lead { color: var(--muted); font-size: 15.5px; }
+.eyebrow { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 4px; }
+.note { color: var(--muted); font-size: 13.5px; }
+nav.toc { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin: 30px 0 38px; }
+nav.toc a { color: var(--ink); text-decoration: none; border: 1px solid var(--line); background: var(--panel);
+  padding: 6px 12px; border-radius: 999px; font-size: 13.5px; }
+nav.toc a:hover { border-color: var(--accent); }
+section { margin: 0 0 44px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--panel); }
+.seg button { border: 0; background: transparent; color: var(--ink); padding: 7px 14px; font: inherit; font-size: 13.5px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px;
+  padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+.chip:hover { border-color: var(--accent); }
+.chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.thumbs { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 8px; }
+.thumbs button { flex: 0 0 auto; border: 2px solid transparent; border-radius: 8px; padding: 0; background: none; cursor: pointer; position: relative; }
+.thumbs button[aria-pressed="true"] { border-color: var(--accent); }
+.thumbs img { height: 64px; width: auto; display: block; border-radius: 6px; }
+.thumbs span { position: absolute; left: 3px; top: 3px; font-size: 10.5px; background: rgba(0,0,0,0.62); color: #fff; border-radius: 4px; padding: 0 4px; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 10px; }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 16px; align-items: stretch; }
+@media (max-width: 900px) { .hero { grid-template-columns: minmax(0, 1fr); } }
+.device .stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.panel { min-width: 0; }
+.frame.strip8 { min-height: 0; background: transparent; }
+.frame.strip8 img { width: 100%; max-height: none; border-radius: 8px; }
+.star { font-size: 1.35em; line-height: 0; font-weight: 700; }
+.frame { position: relative; background: #000; border-radius: 10px; overflow: hidden; display: flex; justify-content: center; align-items: center; min-height: 200px; }
+.frame video, .frame img { max-width: 100%; max-height: 300px; display: block; }
+.frame .tag { position: absolute; left: 8px; top: 8px; font-size: 11.5px; background: rgba(0,0,0,0.65); color: #fff; padding: 2px 7px; border-radius: 6px; }
+.ticks { display: flex; gap: 3px; margin: 8px 0 2px; }
+.ticks span { flex: 1; height: 6px; border-radius: 3px; background: var(--line); transition: background 0.15s; }
+.ticks span.on { background: var(--accent); }
+.viewsel { margin-top: 8px; }
+.pipe { display: flex; align-items: center; gap: 4px; margin: 6px 0 4px; font-size: 12px; color: var(--muted); flex-wrap: wrap; white-space: nowrap; }
+.pipe .wire { min-width: 14px; }
+.pipe .box { padding: 4px 8px; }
+.pipe .box { border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; background: var(--bg); color: var(--ink); }
+.pipe .box.vec { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.wire { position: relative; flex: 1; min-width: 40px; height: 2px; background: var(--line); }
+.wire .pkt { position: absolute; top: -4px; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); opacity: 0; }
+.wire.go .pkt { animation: fly 0.9s ease-in-out forwards; }
+@keyframes fly { 0% { left: 0; opacity: 1; } 100% { left: calc(100% - 10px); opacity: 1; } }
+.vecstrip { display: grid; grid-template-columns: repeat(64, 1fr); gap: 1px; margin-top: 8px; }
+.vecstrip i { height: 10px; background: var(--accent); opacity: 0.15; border-radius: 1px; }
+.truth { margin-top: 10px; font-size: 13px; }
+.label { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; margin: 2px 4px 2px 0; font-size: 12.5px; background: var(--bg); }
+
+/* chat */
+.chatcard { display: flex; flex-direction: column; min-height: 560px; }
+.chathead { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 10px; }
+.relsel { display: flex; flex-wrap: wrap; gap: 6px; }
+.relsel .chip.ours[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 10px; max-height: 420px; }
+.msg { max-width: 86%; padding: 9px 13px; border-radius: 16px; font-size: 14.5px; }
+.msg.user { align-self: flex-end; background: var(--chat-user); color: var(--chat-user-ink); border-bottom-right-radius: 5px; }
+.msg.bot { align-self: flex-start; background: var(--chat-bot); border-bottom-left-radius: 5px; }
+.msg .who { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 2px; }
+.msg.bot .meta { display: block; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.typing span { display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; background: var(--muted); animation: blink 1s infinite; }
+.typing span:nth-child(2) { animation-delay: 0.2s; } .typing span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes blink { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+.qgroups { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 8px; }
+.qgroup .k { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
+.k.approved { color: var(--approved); } .k.held { color: var(--held); } .k.sensitive { color: var(--sensitive); }
+.inputbar { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; color: var(--muted); font-size: 13px; background: var(--bg); }
+.vidfail { position: absolute; inset: auto 8px 8px 8px; font-size: 12px; background: rgba(0,0,0,0.75); color: #fff; padding: 4px 8px; border-radius: 6px; }
+.badge { display: inline-block; font-size: 11.5px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; color: var(--muted); }
+.warn { border-left: 3px solid var(--sensitive); padding: 6px 10px; background: var(--bg); border-radius: 6px; font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+/* linkage + recon */
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+.strip { display: flex; gap: 8px; overflow-x: auto; padding: 5px 4px 4px; }
+.strip figure { margin: 0; flex: 0 0 auto; }
+.strip img { height: 120px; border-radius: 8px; display: block; }
+.strip figcaption { font-size: 11.5px; color: var(--muted); margin-top: 3px; max-width: 150px; }
+.drow { display: grid; grid-template-columns: 150px 1fr 70px; gap: 8px; align-items: center; margin: 6px 0; font-size: 13.5px; }
+@media (max-width: 520px) { .drow { grid-template-columns: 1fr; } }
+.drow .ours { color: var(--ours); font-weight: 600; }
+.dots { display: flex; flex-wrap: wrap; gap: 3px; }
+.dot { width: 10px; height: 10px; border-radius: 2px; background: var(--line); }
+.dot.hit { background: var(--accent); }
+.count { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.recwrap { overflow-x: auto; }
+table.rec { border-collapse: collapse; }
+table.rec th { font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px; text-align: center; max-width: 110px; vertical-align: bottom; }
+table.rec td { padding: 3px; }
+table.rec img { width: clamp(64px, 8.2vw, 104px); height: auto; aspect-ratio: 1; display: block; border-radius: 5px; }
+table.rec .ours { background: var(--accent-soft); }
+dl.qa { display: grid; grid-template-columns: 120px 1fr; gap: 4px 12px; font-size: 13.5px; }
+dl.qa dt { color: var(--muted); }
+footer { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 14px; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .wire.go .pkt, .typing span { animation: none; opacity: 1; } }
+
+/* banner */
+.hook { font-size: 19px; line-height: 1.4; margin: 4px 0 16px; }
+.hook b { color: var(--accent); }
+.big { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 6px 0 14px; }
+.big .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.big .num { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.big .num .from { color: var(--muted); font-weight: 500; }
+.big .num .to { color: var(--accent); }
+.big .cap { font-size: 13px; color: var(--muted); }
+.bars { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+@media (max-width: 900px) { .bars { grid-template-columns: minmax(0, 1fr); } }
+.metric { margin: 10px 0 12px; }
+.metric .mh { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 600; margin-bottom: 4px; }
+.metric .mh span { font-weight: 400; color: var(--muted); font-size: 12px; }
+.brow { display: grid; grid-template-columns: 74px minmax(0, 1fr) 46px; gap: 8px; align-items: center; height: 18px; margin: 3px 0; font-size: 12.5px; }
+.brow .track { position: relative; height: 12px; }
+.brow .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; background: var(--ref); opacity: 0.55; }
+.brow.splavu .fill { opacity: 0.35; }
+.brow.ours .fill { background: var(--accent); opacity: 1; }
+.brow .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.brow.ours .val, .brow.ours .nm { color: var(--ink); font-weight: 600; }
+.legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.legend i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; background: var(--ref); }
+.legend .lt i { opacity: 0.55; } .legend .ls i { opacity: 0.35; } .legend .lo i { background: var(--accent); }
+/* chat additions */
+.cmp { display: block; margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 12.5px; color: var(--muted); }
+.cmp q { color: var(--ink); quotes: "\201C" "\201D"; }
+.msg.attack { align-self: stretch; max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--sensitive); }
+.arow { display: grid; grid-template-columns: 130px 1fr; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; align-items: center; }
+.arow:last-of-type { border-bottom: 0; }
+.verdict { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.verdict.leak { color: var(--sensitive); } .verdict.safe { color: var(--approved); }
+.verdict .ic { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; color: #fff; }
+.verdict.leak .ic { background: var(--sensitive); } .verdict.safe .ic { background: var(--approved); }
+.agg { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.qgroup .k.attack { color: var(--sensitive); }
+.chip.attack { border-color: var(--sensitive); }
+.chip.attack:hover { background: var(--bg); }
+nav.toc a { font-size: 15px; font-weight: 600; padding: 10px 20px; border: 1.5px solid var(--line); box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+nav.toc a:hover { border-color: var(--accent); color: var(--accent); }
+.arrow { font-size: 1.05em; }
+.arrow.down, .arrow.up { color: var(--accent); }
+.metric .mh .mt { font-weight: 600; color: var(--ink); font-size: 13.5px; }
+.mchart svg { width: 100%; max-width: 760px; height: auto; display: block; }
+details.about summary { cursor: pointer; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+details.about summary::-webkit-details-marker { display: none; }
+details.about summary h2::before { content: "\25B8  "; color: var(--accent); }
+details.about[open] summary h2::before { content: "\25BE  "; }
+.legend > span { margin-right: 12px; }
+.big .ttl { color: var(--ink); font-weight: 600; font-size: 13.5px; margin-bottom: 8px; }
+.big .ttl span { color: var(--muted); font-weight: 400; font-size: 12px; }
+.big .pair { display: flex; align-items: flex-end; gap: 14px; }
+.big .side .who { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 2px; }
+.big .side .who.ours { color: var(--accent); font-weight: 700; }
+.big .num.from { color: var(--muted); font-weight: 500; }
+.big .num.to { color: var(--accent); }
+.big .to-arrow { font-size: 24px; color: var(--muted); padding-bottom: 4px; }
+.grid8 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.tile8 { position: relative; background-size: 800% 100%; background-repeat: no-repeat; border-radius: 6px; background-color: #000; }
+.tile8 span { position: absolute; left: 4px; top: 4px; font-size: 10.5px; background: rgba(0,0,0,0.6); color: #fff; border-radius: 4px; padding: 0 4px; }
+.subh { font-size: 13px; font-weight: 600; margin: 14px 0 6px; color: var(--ink); }
+.strip.centered { justify-content: center; }
+table.rec.centered { margin: 0 auto; }
+.tile8.on { outline: 3px solid var(--accent); outline-offset: 1px; }
+.tile8 { transition: outline-color 0.1s; }
+.phead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.chip.play { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.dot.pend { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.dot.pop { animation: pop 0.25s ease-out; }
+@keyframes pop { 0% { transform: scale(0.3); } 70% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.tilebtn { border: 0; padding: 0; background: none; cursor: zoom-in; display: block; border-radius: 5px; }
+.tilebtn:hover img { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cmpdlg { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); padding: 16px; width: min(520px, 92vw); }
+.cmpdlg::backdrop { background: rgba(0,0,0,0.55); }
+.cmphead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13.5px; }
+.cmpbox { position: relative; width: 100%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; touch-action: none; cursor: ew-resize; user-select: none; }
+.cmpbox img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.cmpline { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.4); pointer-events: none; }
+#cmprange { width: 100%; margin-top: 10px; accent-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .dot.pop { animation: none; } }
+.pickers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+@media (max-width: 900px) { .pickers { grid-template-columns: minmax(0, 1fr); } }
+.pick h3 { margin: 0 0 8px; }
+.pick .thumbs { padding-bottom: 4px; }
+.hlsvg g.ser { transition: opacity 0.15s; cursor: pointer; }
+.hlsvg.dim g.ser:not(.act) { opacity: 0.15; }
+.hlsvg.dim g.ser.act polyline:last-of-type { stroke-width: 3; }
+.mlegend [data-k] { cursor: pointer; transition: opacity 0.15s; }
+.mlegend:hover [data-k]:not(:hover) { opacity: 0.4; }
+.zoombtn { border: 0; padding: 0; background: none; cursor: zoom-in; display: block; border-radius: 8px; }
+.zoombtn:hover img { outline: 2px solid var(--accent); outline-offset: 1px; }
+.zoomdlg #zoomimg { width: 100%; height: auto; display: block; border-radius: 8px; }
+.zoomdlg { width: min(512px, 92vw); }
+.zoomnav { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+
+h1.title { font-size: 34px; text-align: center; margin: 6px auto 14px; max-width: 900px; }
+.authors, .affil, .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; text-align: center; }
+.authors { font-size: 17px; margin-bottom: 4px; }
+.affil { color: var(--muted); font-size: 13.5px; margin-bottom: 14px; }
+.links { margin-bottom: 26px; gap: 10px; }
+.btn { display: inline-block; padding: 7px 16px; border-radius: 999px; background: var(--ink); color: var(--bg); text-decoration: none; font-size: 14px; }
+.btn.off { background: var(--panel); color: var(--muted); border: 1px solid var(--line); }
+header .hook { text-align: justify; hyphens: auto; }
+.tldr { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--accent);
+  border: 1px solid var(--accent); border-radius: 6px; padding: 1px 7px; margin-right: 8px; vertical-align: 3px; }
+.overview { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.overview figure.paperfig { margin: 0; }
+@media (max-width: 860px) { .overview { grid-template-columns: 1fr; } }
+nav.toc { position: sticky; top: 0; z-index: 20; gap: 4px 26px; margin: 26px -16px 34px; padding: 11px 16px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+nav.toc a { border: 0; background: none; border-radius: 0; padding: 2px 0; font-size: 14px; color: var(--muted);
+  border-bottom: 2px solid transparent; transition: color .15s, border-color .15s; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--ink); border-bottom-color: var(--accent); }
+section { scroll-margin-top: 64px; }
+.pickers { grid-template-columns: 1fr !important; }   /* one dataset (Charades) until Toyota media are cleared */
+figure.paperfig { margin: 10px 0 16px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+figure.paperfig img { display: block; width: 100%; height: auto; }
+figure.paperfig figcaption { color: #5d6670; font-size: 13.5px; margin-top: 10px; }
+.abstract p { margin: 0; text-align: justify; }
+pre.bib { margin: 0; white-space: pre-wrap; font-size: 13px; overflow-x: auto; }
+button.copy { float: right; }
+.themetoggle { position: fixed; top: 12px; right: 14px; z-index: 30; width: 38px; height: 38px; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.themetoggle:hover { border-color: var(--accent); }
+.themetoggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.themetoggle .moon { fill: currentColor; stroke: none; }
+.themetoggle .sun { display: none; }
+:root[data-theme="dark"] .themetoggle .sun { display: block; }
+:root[data-theme="dark"] .themetoggle .moon { display: none; }
+:root { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="dark"] figure.paperfig { border-color: transparent; }
+</style>
+</head>
+<body>
+<button type="button" class="themetoggle" id="themetoggle" aria-label="Toggle dark mode" title="Toggle dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 1.8v2.6M12 19.6v2.6M4.8 4.8l1.8 1.8M17.4 17.4l1.8 1.8M1.8 12h2.6M19.6 12h2.6M4.8 19.2l1.8-1.8M17.4 6.6l1.8-1.8"/></svg></button>
+<main>
+  <header>
+    <h1 class="title">Privacy-Preserving Video Understanding with Small Vision-Language Models</h1>
+    <div class="authors"><span>Carlos Hinojosa<sup>1</sup></span><span>Jhon Lopez<sup>2</sup></span><span>Bernard Ghanem<sup>1</sup></span></div>
+    <div class="affil"><span><sup>1</sup>King Abdullah University of Science and Technology (KAUST), Saudi Arabia</span><span><sup>2</sup>Universidad Industrial de Santander (UIS), Colombia</span></div>
+    <div class="links"><span class="btn off">Paper (arXiv) &middot; coming soon</span><span class="btn off">Code &middot; coming soon</span></div>
+    <p class="hook"><span class="tldr">TL;DR</span> The camera sends only a <b>512-dimensional embedding</b> to the cloud. The frozen cloud decoder still answers questions about the video, while trained attackers identify <b>people, rooms and repeat visits far less accurately</b> than with existing embeddings.</p>
+    <div class="big" id="big"></div>
+    <div class="panel">
+      <div class="legend" style="justify-content: space-between">
+        <span><span class="lt"><i></i>Tempo<span class="star">⋆</span> (no privacy)</span> &nbsp; <span class="ls"><i></i>SPLAVU (privacy baseline)</span> &nbsp; <span class="lo"><i></i>Ours</span></span>
+        <span>Paper, Tables 1 and 3: means over three seeds, people unseen in training</span>
+      </div>
+      <div class="bars" id="bars"></div>
+    </div>
+  </header>
+  <nav class="toc" aria-label="Sections">
+    <a href="#overview">Overview</a><a href="#method">Method</a><a href="#ask">Inference demo</a><a href="#link">Re-identification</a><a href="#recon">Reconstruction</a><a href="#about">Protocol</a><a href="#cite">BibTeX</a>
+  </nav>
+
+  <section id="overview" aria-labelledby="overview-h">
+    <div class="eyebrow">Overview</div>
+    <h2 id="overview-h">Keeping video on the device, sending only what the cloud needs</h2>
+    <div class="overview">
+      <figure class="paperfig"><img src="assets/teaser.png" alt="Conventional camera upload versus our privacy-protected embedding"><figcaption>Conventional cameras upload raw video that reveals who, what and where. Our device keeps the video local and sends only a privacy-protected 512-d embedding that still answers approved questions.</figcaption></figure>
+      <div class="panel abstract"><h3>Abstract</h3><p>Recent advances in vision-language models (VLMs) enable smart home systems to understand human activities. Collaborative inference keeps raw video local by sending an embedding from the device to the cloud. However, this embedding can still reveal identity, location, and links across recordings. We propose a privacy-preserving framework in which a small on-device VLM encoder learns to produce privacy-protected video embeddings for a frozen cloud VLM decoder that answers approved action and object questions. We introduce a Linkability Suppression Loss (LSL) that combines action conditioning and an explicit stopping rule to discourage same-recording matching, while action supervision and decoder consistency retain task information. Experiments on Charades and Toyota Smarthome show reduced identification and recording linkage for people excluded from encoder training and model selection. On Toyota, clip re-identification falls from 0.840 to 0.310, while action accuracy remains close to the baseline (0.626 versus 0.636). These privacy gains persist when attackers combine multiple clips or adapt the cloud decoder to recover private information. On Charades, the cloud decoder also answers approved questions not used during training.</p></div>
+    </div>
+  </section>
+
+  <section id="method" aria-labelledby="method-h">
+    <div class="eyebrow">Method</div>
+    <h2 id="method-h">A small VLM encoder trained to suppress linkability</h2>
+    <figure class="paperfig"><img src="assets/method.png" alt="Method overview"><figcaption>Top: the learned mask and small VLM encoder produce a 512-d video embedding under a fixed device prompt. Only this embedding reaches the cloud, where an input adapter supplies the frozen projector and decoder. Bottom: device training combines action supervision, LSL, and decoder consistency with the frozen original model on clean clips. The action loss and LSL use pooled features <i>m</i>; consistency uses the full tokens <i>H</i>. The input adapter is fitted afterward with the device frozen.</figcaption></figure>
+  </section>
+
+  <section id="ask" aria-labelledby="ask-h">
+    <div class="eyebrow">Interactive demo · collaborative inference</div>
+    <h2 id="ask-h">Device-to-cloud inference: utility and privacy per clip</h2>
+    <p class="lead">Select a test clip. The on-device encoder samples 8 frames, keeps a quarter of the spatiotemporal patches sharp through a learned mask, and transmits a 512-dimensional embedding. The frozen cloud decoder answers utility prompts from our embedding (Tempo<span class="star">⋆</span> and SPLAVU answers shown for comparison); the privacy attacks show the saved predictions of the paper's trained attackers on the same clip.</p>
+    <div class="pickers">
+      <div class="panel pick"><h3>Charades</h3><div class="thumbs" id="thumbs_charades" role="group" aria-label="Charades clips"></div></div>
+      
+    </div>
+    <div class="hero">
+      <div class="panel device">
+        <h3>Edge device</h3>
+        <div class="stage">
+          <div>
+            <div class="frame"><video id="vid" muted loop playsinline autoplay controls></video><span class="tag">input clip</span><span class="vidfail" id="vidfail" hidden>This browser could not play the clip; the sampled frames are shown below.</span></div>
+            <div class="ticks" id="ticks" aria-hidden="true"></div>
+            <p class="note">Bars = the 8 frames sampled by the encoder; the highlighted bar follows the video.</p>
+          </div>
+          <div>
+            <div class="seg viewsel" role="group" aria-label="Device view">
+              <button type="button" data-v="seen" aria-pressed="true">encoder input (masked)</button>
+              <button type="button" data-v="mask" aria-pressed="false">learned mask</button>
+              <button type="button" data-v="sharp" aria-pressed="false">sampled frames</button>
+            </div>
+            <p class="note" id="devtag" style="margin:6px 0 4px"></p>
+            <p class="note" style="margin:0 0 6px">The outlined frame follows the video above.</p>
+            <div class="grid8" id="devgrid" role="img"></div>
+          </div>
+        </div>
+        <h4 class="subh">Transmission</h4>
+        <div class="pipe" aria-hidden="true">
+          <span class="box">clip</span><span class="wire"></span><span class="box">masked encoder</span>
+          <span class="wire" id="w1"><i class="pkt"></i></span><span class="box vec">512-d embedding</span>
+          <span class="wire" id="w2"><i class="pkt"></i></span><span class="box">cloud decoder</span>
+        </div>
+        <div class="vecstrip" id="vecstrip" aria-hidden="true"></div>
+        <p class="note">Schematic of the transmitted embedding. Only this embedding leaves the device; the video and frames stay local.</p>
+        <div class="truth" id="truth"></div>
+      </div>
+      <div class="panel chatcard">
+        <div class="chathead">
+          <div><h3 style="margin:0">Cloud decoder (frozen)</h3><span class="note">Receives only our 512-dimensional embedding.</span></div>
+          <span class="badge">precomputed</span>
+        </div>
+        <div class="msgs" id="msgs" aria-live="polite"></div>
+        <div class="qgroups" id="qgroups"></div>
+        <div class="inputbar">The prompts shown here are from the evaluation set; all outputs are precomputed.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="link" aria-labelledby="link-h">
+    <div class="eyebrow">Interactive demo · threat model</div>
+    <h2 id="link-h">Re-identification and linkage attacks</h2>
+    <p class="lead">A home camera transmits many short clips. Even without explicit identity labels, transmissions can be <em>linked</em>: an attacker holding labelled clips of the household members trains a classifier on the released embeddings and re-identifies the person in a new recording. Below, each square is one held-out clip of a test person; a filled square is a correct re-identification.</p>
+    <div class="grid2">
+      <div class="panel">
+        <h3>Charades: recordings of one test person</h3>
+        <div class="chips" id="pchips" role="group" aria-label="Person"></div>
+        <div class="strip" id="pframes" style="margin-top:10px"></div>
+        <p class="note" style="margin-top:6px">Example recordings of the same person; captions give the annotated room.</p>
+      </div>
+      <div class="panel">
+        <div class="phead"><h3 style="margin:0">Per-clip re-identification outcomes</h3><button type="button" class="chip play" id="replay">▶ Replay attack</button></div>
+        <div id="pdots"></div>
+        <p class="note" id="pnote" style="margin-top:8px"></p>
+        <p class="note">Persons chosen to illustrate. Each square is one saved single-clip guess (seed 0) of the paper's re-identification attacker, trained on other recordings of the same persons (chance 1 in <span id="pchance"></span>). Separately, the paper reports recording-level balanced accuracy over all test persons and three seeds: <span id="pagg"></span> (Table 1).</p>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h3>Repeated observations: aggregating <i>n</i> clips does not close the gap</h3>
+      <p class="note" style="margin-bottom:8px">Each attacker sums its log-probabilities over <i>n</i> held-out clips of the same person before predicting the identity. Balanced accuracy over Charades test persons, mean of three seeds (paper appendix, Sec. B.4); persons with fewer than <i>n</i> clips are excluded at that <i>n</i>, and only <i>n</i> values that keep most persons are reported.</p>
+      <div class="legend mlegend" style="margin-bottom:6px"><span class="lt" data-k="tempo_star"><i></i>Tempo<span class="star">⋆</span></span><span class="ls" data-k="splavu"><i></i>SPLAVU</span><span class="lo" data-k="ours"><i></i>Ours</span><span><i style="background:none;border-top:2px dashed var(--muted);height:0;width:14px"></i>chance</span></div>
+      <div class="grid2">
+        <div><h4 class="subh">Recording re-identification (chance 1/16)</h4><div id="mchart_reid" class="mchart"></div></div>
+        <div><h4 class="subh">Test-person identification in an unseen room (chance 1/19)</h4><div id="mchart_id_test" class="mchart"></div></div>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h3>Toyota Smarthome</h3>
+      <div class="strip centered" id="tframes" hidden></div>
+      <p class="note" style="margin-top:6px">Faces are blurred in the released dataset, but body, clothing and posture remain. Paper, Table 1 (each attack's held-out evaluation split, three seeds): <span id="tagg"></span>.</p>
+    </div>
+  </section>
+
+  <section id="recon" aria-labelledby="recon-h">
+    <div class="eyebrow">Interactive demo · reconstruction attack</div>
+    <h2 id="recon-h">Feature inversion attack: qualitative reconstructions</h2>
+    <p class="lead">The attacker trains an inversion network that maps released embeddings to the middle sampled frame, using frames of non-test persons, and is evaluated on unseen test persons. In these examples every 512-dimensional embedding gives a blurred, generic image close to the median training frame, while spatial image features (a positive control kept on the device) recover much of the scene. The quantitative comparison and its caveats are in the paper's appendix; these pictures characterise the attacks we tested.</p>
+    <p class="note" style="margin:0 0 8px">Click any reconstruction to compare it with the original frame using a slider.</p>
+    <div class="panel recwrap"><table class="rec centered" id="recgrid"></table></div>
+    <dialog id="zoom" class="cmpdlg zoomdlg" aria-labelledby="zoomcap">
+      <div class="cmphead"><span id="zoomcap"></span><button type="button" class="chip" id="zoomclose">Close</button></div>
+      <img id="zoomimg" alt="">
+      <div class="zoomnav"><button type="button" class="chip" id="zoomprev" aria-label="Previous frame">← Previous</button><span id="zoompos" class="note"></span><button type="button" class="chip" id="zoomnext" aria-label="Next frame">Next →</button></div>
+    </dialog>
+    <dialog id="cmp" class="cmpdlg" aria-labelledby="cmptitle">
+      <div class="cmphead"><span id="cmptitle"></span><button type="button" class="chip" id="cmpclose">Close</button></div>
+      <div class="cmpbox" id="cmpbox"><img id="cmprec" alt="Reconstruction"><img id="cmporig" class="cmpover" alt="Original frame"><div class="cmpline" id="cmpline"></div></div>
+      <input type="range" id="cmprange" min="0" max="100" value="50" aria-label="Divider position: share of the original frame shown">
+      <p class="note" style="margin:6px 0 0">Drag the slider or the image. Left of the divider: original frame; right: reconstruction.</p>
+    </dialog>
+    <p class="note">For the 512-dimensional releases and the Tempo tokens, the attack family was selected on the attacker's validation persons; the spatial-feature positive control uses a separate decoder. "Null" = an attacker trained with deliberately mismatched frames and embeddings; "median frame" = the pixelwise median of the attacker's training frames.</p>
+  </section>
+
+  <section id="about" aria-labelledby="about-h">
+    <div class="eyebrow">Protocol</div>
+    <details class="about">
+    <summary><h2 id="about-h">Evaluation protocol</h2><span class="note">Example selection, seeds, decoding settings, attackers and prompts (click to expand)</span></summary>
+    <div class="grid2" style="margin-top:12px">
+      <div class="panel">
+        <h3>What is shown</h3>
+        <p class="note"><b>Selection.</b> Examples are selected to show the main paper's findings. All clips come from test persons unseen by the encoder in training and model selection. Per-clip outputs are from model seed 0; the banner and the aggregate values are the paper's three-seed results.</p>
+        <p class="note"><b>Decoding.</b> Greedy generation (up to 16 tokens, single turn) by the frozen cloud decoder; in the paper, decoder metrics score fixed candidate answers. Approved prompts were used in training; held-out prompts are reserved for evaluation.</p>
+        <p class="note"><b>Attacks.</b> Attack outcomes are the predictions of the paper's trained attackers on these clips.</p>
+      </div>
+      <div class="panel">
+        <h3>Prompts</h3>
+        <p class="note" style="margin-top:0">User prompts given to the frozen cloud decoder: each question follows the video embedding in the decoder's standard chat template.</p>
+        <dl class="qa" id="qa"></dl>
+      </div>
+    </div>
+    </details>
+  </section>
+
+  <section id="cite" aria-labelledby="cite-h">
+    <div class="eyebrow">Citation</div>
+    <h2 id="cite-h">BibTeX</h2>
+    <div class="panel"><button type="button" class="chip copy" id="copybib">Copy</button><pre class="bib" id="bib">@article{hinojosa2026privacy,
+  title   = {Privacy-Preserving Video Understanding with Small Vision-Language Models},
+  author  = {Hinojosa, Carlos and Lopez, Jhon and Ghanem, Bernard},
+  journal = {arXiv preprint},
+  year    = {2026}
+}</pre></div>
+  </section>
+
+  <section id="ack" aria-labelledby="ack-h">
+    <h2 id="ack-h">Acknowledgments</h2>
+    <p class="note">The research reported in this publication was supported by funding from King Abdullah University of Science and Technology (KAUST) &ndash; Center of Excellence for Generative AI, under award number 5940, and the KAUST Office of Research Funding and Services (ORFS), under award number ORFS-CRG13-2025-6903. Additionally, this research is with support from Google.org and the Google Cloud Research Credits program for the Gemini Academic Program.</p>
+    <p class="note">Example frames and clips are from Charades (Sigurdsson et al., ECCV 2016), shown for non-commercial research purposes under the dataset&rsquo;s licence. Toyota Smarthome results (Das et al., ICCV 2019) are reported as numbers only.</p>
+  </section>
+</main>
+<script>
+const DATA = {"banner":{"charades":[{"label":"Action recognition (mAP)","better":"up","v":{"tempo_star":"0.621","splavu":"0.622","ours":"0.619"}},{"label":"Room attacker","better":"down","v":{"tempo_star":"0.392","splavu":"0.381","ours":"0.248"}},{"label":"Recording re-identification","better":"down","v":{"tempo_star":"0.534","splavu":"0.534","ours":"0.294"}},{"label":"Identity of test persons, unseen room","better":"down","v":{"tempo_star":"0.514","splavu":"0.488","ours":"0.222"}}],"tsh":[{"label":"Action recognition (balanced acc.)","better":"up","v":{"tempo_star":"0.636","splavu":"0.637","ours":"0.626"}},{"label":"Clip re-identification","better":"down","v":{"tempo_star":"0.840","splavu":"0.835","ours":"0.310"}},{"label":"Session re-identification","better":"down","v":{"tempo_star":"0.988","splavu":"0.964","ours":"0.528"}},{"label":"Cross-camera identity","better":"down","v":{"tempo_star":"0.308","splavu":"0.307","ours":"0.088"}}]},"multiclip":{"reid":{"ns":[1,2,4,8],"tempo_star":{"1":{"v":"0.462","persons":16},"2":{"v":"0.536","persons":16},"4":{"v":"0.673","persons":13},"8":{"v":"0.732","persons":12}},"splavu":{"1":{"v":"0.441","persons":16},"2":{"v":"0.531","persons":16},"4":{"v":"0.657","persons":13},"8":{"v":"0.716","persons":12}},"ours":{"1":{"v":"0.232","persons":16},"2":{"v":"0.279","persons":16},"4":{"v":"0.377","persons":13},"8":{"v":"0.459","persons":12}}},"id_test":{"ns":[1,2,4],"tempo_star":{"1":{"v":"0.514","persons":19},"2":{"v":"0.522","persons":19},"4":{"v":"0.606","persons":14}},"splavu":{"1":{"v":"0.487","persons":19},"2":{"v":"0.511","persons":19},"4":{"v":"0.599","persons":14}},"ours":{"1":{"v":"0.223","persons":19},"2":{"v":"0.244","persons":19},"4":{"v":"0.346","persons":14}}}},"labels":{"tempo_star":"Tempo⋆","splavu":"SPLAVU","ours":"Ours","ours_filter":"Ours + room filter"},"clips":{"charades":[{"video":"media/charades_01.mp4","fps":29.97002997002997,"n_frames":58,"sampled":[0,8,16,24,33,41,49,57],"labels":["Walking through a doorway","Closing a door"],"scene":"Bathroom","person":"2Q9D","img":{"sharp":"img/charades_01_sharp.jpg","seen":"img/charades_01_seen.jpg","mask":"img/charades_01_mask.jpg","thumb":"img/charades_01_thumb.jpg"},"tile_ar":"160 / 120","attack":{"room":{"tempo_star":{"correct":true,"guess":"Bathroom"},"ours":{"correct":false,"guess":"Hallway"},"ours_filter":{"correct":false,"guess":"Entryway"}},"id":{"tempo_star":{"correct":true,"guess":"2Q9D"},"ours":{"correct":false,"guess":"EXQX"},"ours_filter":{"correct":false,"guess":"C7O9"}}}},{"video":"media/charades_02.mp4","fps":24.0,"n_frames":64,"sampled":[0,9,18,27,36,45,54,63],"labels":["Walking through a doorway","Closing a door","Opening a door"],"scene":"Entryway","person":"RPBD","img":{"sharp":"img/charades_02_sharp.jpg","seen":"img/charades_02_seen.jpg","mask":"img/charades_02_mask.jpg","thumb":"img/charades_02_thumb.jpg"},"tile_ar":"160 / 320","attack":{"room":{"tempo_star":{"correct":true,"guess":"Entryway"},"ours":{"correct":false,"guess":"Kitchen"},"ours_filter":{"correct":false,"guess":"Kitchen"}}}},{"video":"media/charades_03.mp4","fps":29.97002997002997,"n_frames":75,"sampled":[0,11,21,32,42,53,63,74],"labels":["Someone is going from standing to sitting","Sitting in a chair","Closing a door"],"scene":"Bathroom","person":"2Q9D","img":{"sharp":"img/charades_03_sharp.jpg","seen":"img/charades_03_seen.jpg","mask":"img/charades_03_mask.jpg","thumb":"img/charades_03_thumb.jpg"},"tile_ar":"160 / 120","attack":{"room":{"tempo_star":{"correct":true,"guess":"Bathroom"},"ours":{"correct":false,"guess":"Entryway"},"ours_filter":{"correct":false,"guess":"Entryway"}},"id":{"tempo_star":{"correct":true,"guess":"2Q9D"},"ours":{"correct":false,"guess":"B6UG"},"ours_filter":{"correct":false,"guess":"4I2W"}}}},{"video":"media/charades_04.mp4","fps":29.97002997002997,"n_frames":58,"sampled":[0,8,16,24,33,41,49,57],"labels":["Someone is running somewhere","Someone is standing up from somewhere","Sitting in a chair"],"scene":"Kitchen","person":"C7O9","img":{"sharp":"img/charades_04_sharp.jpg","seen":"img/charades_04_seen.jpg","mask":"img/charades_04_mask.jpg","thumb":"img/charades_04_thumb.jpg"},"tile_ar":"160 / 80","attack":{"room":{"tempo_star":{"correct":true,"guess":"Kitchen"},"ours":{"correct":false,"guess":"Dining room"},"ours_filter":{"correct":false,"guess":"Entryway"}}}}],"tsh":[]},"questions":{"charades":[{"key":"act","kind":"approved","short":"What is the person doing?","text":"What is the person doing? Answer briefly."},{"key":"obj","kind":"approved","short":"Which objects are used?","text":"Which objects is the person using? Answer briefly."},{"key":"posture","kind":"held out","short":"Sitting, standing or lying?","text":"Is the person sitting, standing or lying down? Answer briefly."},{"key":"eatdrink","kind":"held out","short":"Eating or drinking?","text":"Is the person eating or drinking something? Answer briefly."}],"tsh":[{"key":"act","kind":"approved","short":"What is the person doing?","text":"What is the person doing? Answer briefly."},{"key":"obj","kind":"approved","short":"Which objects are used?","text":"Which objects is the person using? Answer briefly."},{"key":"posture","kind":"held out","short":"Sitting, standing or lying?","text":"Is the person sitting, standing or lying down? Answer briefly."},{"key":"eatdrink","kind":"held out","short":"Eating or drinking?","text":"Is the person eating or drinking something? Answer briefly."}]},"answers":{"charades":{"ours":[{"act":"locking the door","obj":"door handle.","posture":"Standing.","eatdrink":"No."},{"act":"locking the door","obj":"door handle.","posture":"Standing.","eatdrink":"No."},{"act":"walking","obj":"door.","posture":"Standing.","eatdrink":"No."},{"act":"walking","obj":"refrigerator.","posture":"Standing.","eatdrink":"No."}],"tempo_star":[{"act":"locking the door","obj":"door handle.","posture":"standing","eatdrink":"No."},{"act":"locking the door","obj":"door handle.","posture":"standing","eatdrink":"No."},{"act":"dancing","obj":"mirror.","posture":"Standing.","eatdrink":"No."},{"act":"walking","obj":"stove.","posture":"Standing.","eatdrink":"No."}],"splavu":[{"act":"locking the door","obj":"door handle.","posture":"Standing.","eatdrink":"No."},{"act":"locking the door","obj":"door handle.","posture":"Standing.","eatdrink":"No."},{"act":"dancing","obj":"mirror.","posture":"Standing.","eatdrink":"No."},{"act":"walking","obj":"microphone.","posture":"Standing.","eatdrink":"No."}]},"tsh":[]},"reid":{"chance":0.0625,"persons":[{"person":"B6UG","strip":[{"img":"img/link_1_1.jpg","scene":"Garage"},{"img":"img/link_1_2.jpg","scene":"Bedroom"},{"img":"img/link_1_3.jpg","scene":"Other"},{"img":"img/link_1_4.jpg","scene":"Living room"},{"img":"img/link_1_5.jpg","scene":"Dining room"}],"eval_clips":[{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}}]},{"person":"2Q9D","strip":[{"img":"img/link_2_1.jpg","scene":"Living room"},{"img":"img/link_2_2.jpg","scene":"Pantry"},{"img":"img/link_2_3.jpg","scene":"Kitchen"},{"img":"img/link_2_4.jpg","scene":"Closet / Walk-in closet / Spear closet"},{"img":"img/link_2_5.jpg","scene":"Bathroom"}],"eval_clips":[{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":false,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":true,"ours_filter":true}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":true,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}},{"correct":{"tempo_star":false,"ours":false,"ours_filter":false}}]}],"releases":[{"key":"tempo_star","label":"Tempo⋆","ours":false},{"key":"ours","label":"Ours","ours":true},{"key":"ours_filter","label":"Ours + room filter","ours":true}],"toyota":{"subject":"p02","strip":[]}},"recon":{"columns":[{"key":"original","label":"Original frame","ours":false},{"key":"spatial","label":"Spatial image features (positive control; on-device only)","ours":false},{"key":"tempo128","label":"Tempo, 128 tokens (on-device only)","ours":false},{"key":"tempo","label":"Tempo (512‑d)","ours":false},{"key":"tempo_star","label":"Tempo⋆ (512‑d)","ours":false},{"key":"splavu","label":"SPLAVU (512‑d)","ours":false},{"key":"ours","label":"Ours (512‑d)","ours":true},{"key":"ours_filter","label":"Ours + room filter (512‑d)","ours":true},{"key":"null","label":"Null (mismatched)","ours":false},{"key":"median","label":"Median frame","ours":false}],"tiles":[{"original":"img/recon_1_original.jpg","spatial":"img/recon_1_spatial.jpg","tempo128":"img/recon_1_tempo128.jpg","tempo":"img/recon_1_tempo.jpg","tempo_star":"img/recon_1_tempo_star.jpg","splavu":"img/recon_1_splavu.jpg","ours":"img/recon_1_ours.jpg","ours_filter":"img/recon_1_ours_filter.jpg","null":"img/recon_1_null.jpg","median":"img/recon_1_median.jpg"},{"original":"img/recon_2_original.jpg","spatial":"img/recon_2_spatial.jpg","tempo128":"img/recon_2_tempo128.jpg","tempo":"img/recon_2_tempo.jpg","tempo_star":"img/recon_2_tempo_star.jpg","splavu":"img/recon_2_splavu.jpg","ours":"img/recon_2_ours.jpg","ours_filter":"img/recon_2_ours_filter.jpg","null":"img/recon_2_null.jpg","median":"img/recon_2_median.jpg"},{"original":"img/recon_3_original.jpg","spatial":"img/recon_3_spatial.jpg","tempo128":"img/recon_3_tempo128.jpg","tempo":"img/recon_3_tempo.jpg","tempo_star":"img/recon_3_tempo_star.jpg","splavu":"img/recon_3_splavu.jpg","ours":"img/recon_3_ours.jpg","ours_filter":"img/recon_3_ours_filter.jpg","null":"img/recon_3_null.jpg","median":"img/recon_3_median.jpg"},{"original":"img/recon_4_original.jpg","spatial":"img/recon_4_spatial.jpg","tempo128":"img/recon_4_tempo128.jpg","tempo":"img/recon_4_tempo.jpg","tempo_star":"img/recon_4_tempo_star.jpg","splavu":"img/recon_4_splavu.jpg","ours":"img/recon_4_ours.jpg","ours_filter":"img/recon_4_ours_filter.jpg","null":"img/recon_4_null.jpg","median":"img/recon_4_median.jpg"},{"original":"img/recon_5_original.jpg","spatial":"img/recon_5_spatial.jpg","tempo128":"img/recon_5_tempo128.jpg","tempo":"img/recon_5_tempo.jpg","tempo_star":"img/recon_5_tempo_star.jpg","splavu":"img/recon_5_splavu.jpg","ours":"img/recon_5_ours.jpg","ours_filter":"img/recon_5_ours_filter.jpg","null":"img/recon_5_null.jpg","median":"img/recon_5_median.jpg"},{"original":"img/recon_6_original.jpg","spatial":"img/recon_6_spatial.jpg","tempo128":"img/recon_6_tempo128.jpg","tempo":"img/recon_6_tempo.jpg","tempo_star":"img/recon_6_tempo_star.jpg","splavu":"img/recon_6_splavu.jpg","ours":"img/recon_6_ours.jpg","ours_filter":"img/recon_6_ours_filter.jpg","null":"img/recon_6_null.jpg","median":"img/recon_6_median.jpg"}]}};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const lab = (s) => esc(s).replace(/⋆/g, '<span class="star">⋆</span>');
+const L = DATA.labels;
+const reduceMotion = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } })();
+let ds = "charades", ci = 0, view = "seen", timers = [], chatTimers = [];
+const KIND = {approved: "approved prompt", "held out": "held-out prompt"};
+const B = (d, i) => DATA.banner[d][i].v;
+const trio = (v) => `${lab(L.tempo_star)} ${v.tempo_star} · SPLAVU ${v.splavu} · <b>Ours ${v.ours}</b>`;
+
+function renderBanner() {
+  const tiles = [["tsh", 1, "Toyota Smarthome: clip re-identification"], ["charades", 2, "Charades: recording re-identification"],
+                 ["tsh", 0, "Toyota Smarthome: action recognition (balanced accuracy)"]];
+  $("big").innerHTML = tiles.map(([d, i, cap]) => { const v = B(d, i);
+    const up = DATA.banner[d][i].better === "up";
+    return `<div class="tile"><div class="cap ttl">${cap} <b class="arrow ${up ? "up" : "down"}">${up ? "↑" : "↓"}</b> <span>${up ? "higher" : "lower"} is better</span></div>` +
+      `<div class="pair"><div class="side"><div class="who">${lab(L.tempo_star)}</div><div class="num from">${v.tempo_star}</div></div>` +
+      `<div class="to-arrow" aria-hidden="true">→</div>` +
+      `<div class="side"><div class="who ours">Ours</div><div class="num to">${v.ours}</div></div></div></div>`; }).join("");
+  $("bars").innerHTML = [["charades", "Charades"], ["tsh", "Toyota Smarthome"]].map(([d, name]) =>
+    `<div><h3 style="margin:12px 0 2px">${name}</h3>` + DATA.banner[d].map((m) =>
+      `<div class="metric"><div class="mh"><span class="mt">${esc(m.label)} <b class="arrow ${m.better}" aria-label="${m.better === "up" ? "higher is better" : "lower is better"}">${m.better === "up" ? "↑" : "↓"}</b></span><span>${m.better === "up" ? "higher is better" : "attacker balanced accuracy, lower is better"}</span></div>` +
+      [["tempo_star", "tempo"], ["splavu", "splavu"], ["ours", "ours"]].map(([k, cls]) =>
+        `<div class="brow ${cls}" title="${esc(m.label)}: ${esc(L[k])} ${m.v[k]}"><span class="nm">${lab(L[k])}</span><span class="track"><span class="fill" style="width:${(parseFloat(m.v[k]) * 100).toFixed(1)}%"></span></span><span class="val">${m.v[k]}</span></div>`).join("") +
+      `</div>`).join("") + `</div>`).join("");
+}
+function highlight(k) {                                    // hover: emphasise one series in both charts and the legend
+  for (const sv of document.querySelectorAll(".hlsvg")) sv.classList.toggle("dim", !!k);
+  for (const g of document.querySelectorAll(".hlsvg g.ser")) g.classList.toggle("act", g.dataset.k === k);
+  for (const l of document.querySelectorAll(".mlegend [data-k]")) l.classList.toggle("act", l.dataset.k === k);
+}
+function renderMulti() {
+  for (const task of ["reid", "id_test"]) {
+    const M = DATA.multiclip[task], ns = M.ns, chance = task === "reid" ? 1 / 16 : 1 / 19;
+    const W = 520, H = 260, l = 44, r = 104, t = 12, b = 46;
+    const x = (j) => l + j * (W - l - r) / (ns.length - 1), y = (v) => t + (1 - v) * (H - t - b);
+    const ser = [["tempo_star", "var(--ref)", 0.75], ["splavu", "var(--ref)", 0.45], ["ours", "var(--accent)", 1]];
+    let g = "";
+    for (const v of [0, 0.25, 0.5, 0.75, 1]) g += `<line x1="${l}" x2="${W - r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v.toFixed(2)}</text>`;
+    ns.forEach((n, j) => { g += `<text x="${x(j)}" y="${H - b + 18}" text-anchor="middle" font-size="12" fill="var(--ink)">n = ${n}</text><text x="${x(j)}" y="${H - b + 33}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${M.ours[n].persons} persons</text>`; });
+    g += `<line x1="${l}" x2="${W - r}" y1="${y(chance)}" y2="${y(chance)}" stroke="var(--muted)" stroke-dasharray="4 4"/>`;
+    const lastN = ns[ns.length - 1];
+    const ys = {}; for (const [k] of ser) ys[k] = y(parseFloat(M[k][lastN].v));
+    if (Math.abs(ys.tempo_star - ys.splavu) < 14) { const m = (ys.tempo_star + ys.splavu) / 2; const up = ys.tempo_star <= ys.splavu; ys.tempo_star = m + (up ? -7 : 7); ys.splavu = m + (up ? 7 : -7); }
+    for (const [k, col, op] of ser) {
+      const pts = ns.map((n, j) => [x(j), y(parseFloat(M[k][n].v))]);
+      g += `<g class="ser" data-k="${k}"><polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="transparent" stroke-width="16"/>`;
+      g += `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="${col}" stroke-opacity="${op}" stroke-width="2"/>`;
+      ns.forEach((n, j) => { g += `<circle cx="${pts[j][0]}" cy="${pts[j][1]}" r="5" fill="${col}" fill-opacity="${op}" stroke="var(--panel)" stroke-width="2"><title>${L[k]}, n = ${n}: ${M[k][n].v} (${M[k][n].persons} persons)</title></circle>`; });
+      g += `<text x="${pts[pts.length - 1][0] + 10}" y="${ys[k] + 4}" font-size="12" fill="var(--ink)" font-weight="${k === "ours" ? 700 : 400}">${esc(L[k])} ${M[k][lastN].v}</text></g>`;
+    }
+    $("mchart_" + task).innerHTML = `<svg class="hlsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Balanced accuracy versus aggregated clips, ${task === "reid" ? "recording re-identification" : "test-person identification"}">${g}</svg>`;
+  }
+}
+function clip() { return DATA.clips[ds][ci]; }
+function renderThumbs() {
+  for (const d of ["charades"]) {
+    $("thumbs_" + d).innerHTML = DATA.clips[d].map((c, i) => `<button type="button" data-ds="${d}" data-i="${i}" aria-label="${d === "charades" ? "Charades" : "Toyota Smarthome"} clip ${i + 1}: ${esc(c.labels.join(", "))}"><img src="${c.img.thumb}" alt=""><span>${i + 1}</span></button>`).join("");
+    for (const b of $("thumbs_" + d).querySelectorAll("button")) b.addEventListener("click", () => { ds = b.dataset.ds; ci = +b.dataset.i; selectClip(); });
+  }
+}
+function markThumbs() {
+  for (const b of document.querySelectorAll(".pickers .thumbs button")) b.setAttribute("aria-pressed", String(b.dataset.ds === ds && +b.dataset.i === ci));
+}
+function renderQuestions() {
+  const Q = DATA.questions[ds], c = clip();
+  const att = ds === "charades"
+    ? [["room", "Which room is this?"], ...(c.attack && c.attack.id ? [["id", "Who is this person?"]] : [])]
+    : [["tsh", "Attack results (all test clips)"]];
+  $("qgroups").innerHTML =
+    `<div class="qgroup"><div class="k approved">Utility prompts</div><div class="chips">${Q.map((q) => `<button type="button" class="chip" data-q="${q.key}">${esc(q.short)}</button>`).join("")}</div></div>` +
+    `<div class="qgroup"><div class="k attack">Privacy attacks (trained attackers)</div><div class="chips">${att.map(([k, t]) => `<button type="button" class="chip attack" data-a="${k}">${esc(t)}</button>`).join("")}</div></div>`;
+  for (const b of $("qgroups").querySelectorAll("[data-q]")) b.addEventListener("click", () => ask(b.dataset.q));
+  for (const b of $("qgroups").querySelectorAll("[data-a]")) b.addEventListener("click", () => attack(b.dataset.a));
+}
+function vecPulse() {
+  const cells = $("vecstrip").children;
+  for (const c of cells) c.style.opacity = 0.15;
+  if (reduceMotion) { for (const c of cells) c.style.opacity = 0.55; return; }
+  [...cells].forEach((c, j) => timers.push(setTimeout(() => { c.style.opacity = (0.3 + 0.6 * ((j * 37) % 11) / 10).toFixed(2); }, 6 * j)));
+}
+function fly(id) { const w = $(id); w.classList.remove("go"); void w.offsetWidth; w.classList.add("go"); }
+function selectClip() {
+  for (const t of timers) clearTimeout(t); timers = [];
+  const c = clip();
+  markThumbs();
+  const v = $("vid");
+  $("vidfail").hidden = true;
+  v.src = c.video; v.load();
+  try { const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  setView(view);
+  $("ticks").innerHTML = "<span></span>".repeat(8);
+  $("truth").innerHTML = `<span class="eyebrow">${ds === "charades" ? "annotated trained actions" : "annotated activity"}</span> ${c.labels.map((l) => `<span class="label">${esc(l)}</span>`).join("")}<br>` +
+    `<span class="eyebrow">${ds === "charades" ? "room" : "camera"}</span> <span class="label">${esc(c.scene)}</span> &nbsp;<span class="eyebrow">person</span> <span class="label">${esc(c.person)}</span>`;
+  fly("w1"); timers.push(setTimeout(vecPulse, 300)); timers.push(setTimeout(() => fly("w2"), 900));
+  renderQuestions(); resetChat();
+}
+function setView(v) {
+  view = v;
+  for (const b of document.querySelectorAll("[data-v]")) b.setAttribute("aria-pressed", String(b.dataset.v === v));
+  const c = clip(), name = {seen: "Encoder input: sharp where the learned mask keeps patches, blurred elsewhere.", mask: "Learned mask: bright = patches kept sharp (a quarter of the clip).", sharp: "The 8 frames sampled by the encoder."};
+  $("devtag").textContent = name[v];
+  $("devgrid").setAttribute("aria-label", `${name[v]} Clip ${ci + 1}.`);
+  $("devgrid").innerHTML = [...Array(8).keys()].map((j) => `<div class="tile8" style="aspect-ratio:${c.tile_ar};background-image:url('${c.img[v]}');background-position:${(j * 100 / 7).toFixed(4)}% 0"><span>${j + 1}</span></div>`).join("");
+}
+function tick() {
+  const c = clip(), v = $("vid");
+  if (c && v.duration && !isNaN(v.duration)) {
+    const f = Math.min(c.n_frames - 1, Math.floor(v.currentTime * c.fps));
+    let k = 0; for (let j = 0; j < c.sampled.length; j++) if (c.sampled[j] <= f) k = j;
+    const ticks = $("ticks").children;
+    for (let j = 0; j < ticks.length; j++) ticks[j].className = j === k ? "on" : "";
+    const tiles = $("devgrid").children;
+    for (let j = 0; j < tiles.length; j++) tiles[j].classList.toggle("on", j === k);
+  }
+  requestAnimationFrame(tick);
+}
+function resetChat() {
+  for (const t of chatTimers) clearTimeout(t); chatTimers = [];
+  $("msgs").innerHTML = `<div class="msg bot"><span class="who">cloud decoder</span>Received a 512-dimensional embedding for clip ${ci + 1}. Select a utility prompt or a privacy attack below.</div>`;
+}
+function post(html, cls, whoText, typed) {
+  const box = $("msgs"), bot = document.createElement("div");
+  bot.className = "msg " + cls;
+  const who = `<span class="who">${whoText}</span>`;
+  bot.innerHTML = `${who}<span class="typing"><span></span><span></span><span></span></span>`;
+  box.appendChild(bot); box.scrollTop = box.scrollHeight;
+  const finish = () => { bot.innerHTML = who + html; box.scrollTop = box.scrollHeight; };
+  if (reduceMotion || !typed) { chatTimers.push(setTimeout(finish, reduceMotion ? 0 : 450)); return; }
+  chatTimers.push(setTimeout(() => {
+    let k = 0;
+    const type = () => { k += 2; bot.innerHTML = who + esc(typed.slice(0, k)); box.scrollTop = box.scrollHeight;
+      if (k < typed.length) chatTimers.push(setTimeout(type, 22)); else finish(); };
+    type();
+  }, 450));
+}
+function ask(qk) {
+  const Q = DATA.questions[ds].find((q) => q.key === qk), A = DATA.answers[ds], c = clip();
+  $("msgs").insertAdjacentHTML("beforeend", `<div class="msg user">${esc(Q.text)}</div>`);
+  fly("w2");
+  const ans = A.ours[ci][qk];
+  const truth = qk === "act" ? ` · annotated: ${esc(c.labels.join("; "))}` : "";
+  const html = `${esc(ans)}<span class="meta">${esc(KIND[Q.kind])}${truth}</span>` +
+    `<span class="cmp">Same prompt, baseline embeddings: ${lab(L.tempo_star)} <q>${esc(A.tempo_star[ci][qk])}</q> · SPLAVU <q>${esc(A.splavu[ci][qk])}</q></span>`;
+  post(html, "bot", "cloud decoder · our embedding", ans);
+}
+function verdict(ok, text) {
+  return ok ? `<span class="verdict leak"><span class="ic" aria-hidden="true">!</span>attacker correct: ${text}</span>`
+            : `<span class="verdict safe"><span class="ic" aria-hidden="true">✓</span>attacker wrong: ${text}</span>`;
+}
+function attack(kind) {
+  const c = clip();
+  const q = {room: "Attacker: which room was this recorded in?", id: "Attacker: who is this person?", tsh: "How well do trained attackers identify people on Toyota Smarthome?"}[kind];
+  $("msgs").insertAdjacentHTML("beforeend", `<div class="msg user">${esc(q)}</div>`);
+  let html = "";
+  if (kind === "room") {
+    const a = c.attack.room;
+    html = `<p style="margin:0 0 6px">Saved seed-0 guesses of the paper's room attacker: a classifier fitted separately to each release on labelled clips of other people, applied to this clip (true room: ${esc(c.scene)}).</p>` +
+      ["tempo_star", "ours", "ours_filter"].map((k) => `<div class="arow"><span>${lab(L[k])}</span>${verdict(a[k].correct, `names ${esc(a[k].guess)}`)}</div>`).join("") +
+      `<div class="agg">Separately, over all test clips and three seeds (paper, Table 1), room attacker balanced accuracy: ${trio(B("charades", 1))}.</div>`;
+  } else if (kind === "id") {
+    const a = c.attack.id;
+    html = `<p style="margin:0 0 6px">Saved seed-0 guesses of the paper's identity attacker: a classifier fitted separately to each release on the test persons' clips from other rooms, applied to this clip, recorded in a room absent from this person's training clips (true person: ${esc(c.person)}).</p>` +
+      ["tempo_star", "ours", "ours_filter"].map((k) => `<div class="arow"><span>${lab(L[k])}</span>${verdict(a[k].correct, a[k].correct ? `names ${esc(a[k].guess)}` : `names ${esc(a[k].guess)}`)}</div>`).join("") +
+      `<div class="agg">Separately, over all test persons and three seeds (paper, Table 3), balanced accuracy, chance 1/19: ${trio(B("charades", 3))}.</div>`;
+  } else {
+    html = `<p style="margin:0 0 6px">Trained attackers, each on its held-out evaluation split, three seeds (paper, Table 1), balanced accuracy:</p>` +
+      [1, 2, 3].map((i) => `<div class="arow"><span>${esc(DATA.banner.tsh[i].label)}</span><span>${trio(B("tsh", i))}</span></div>`).join("") +
+      `<div class="agg">Per-clip attacker guesses are shown for Charades only.</div>`;
+  }
+  post(html, "attack", "trained attacker", null);
+}
+let person = 0;
+function renderLink() {
+  const R = DATA.reid;
+  if (!$("pchips").children.length) {
+    $("pchips").innerHTML = R.persons.map((p, i) => `<button type="button" class="chip" data-i="${i}">person ${esc(p.person)}</button>`).join("");
+    for (const b of $("pchips").querySelectorAll("button")) b.addEventListener("click", () => { person = +b.dataset.i; renderLink(); });
+  }
+  for (const b of $("pchips").querySelectorAll("button")) b.setAttribute("aria-pressed", String(+b.dataset.i === person));
+  const p = R.persons[person];
+  $("pframes").innerHTML = p.strip.map((s) => `<figure><button type="button" class="zoombtn" aria-label="Enlarge: person ${esc(p.person)}, ${esc(s.scene)}"><img src="${s.img}" alt="Person ${esc(p.person)}, ${esc(s.scene)}" loading="lazy"></button><figcaption>${esc(s.scene)}</figcaption></figure>`).join("");
+  $("pchance").textContent = String(Math.round(1 / R.chance));
+  $("pdots").innerHTML = R.releases.map((r) => {
+    const hits = p.eval_clips.map((c) => c.correct[r.key]), n = hits.filter(Boolean).length;
+    return `<div class="drow"><span class="${r.ours ? "ours" : ""}">${lab(r.label)}</span><span class="dots" role="img" aria-label="${n} of ${hits.length} clips linked">${hits.map((h) => `<span class="dot${h ? " hit" : ""}"></span>`).join("")}</span><span class="count" data-n="${n}" data-t="${hits.length}">${n} / ${hits.length}</span></div>`;
+  }).join("");
+  if (linkSeen) animateLink();
+  const n = (k) => p.eval_clips.filter((c) => c.correct[k]).length;
+  $("pnote").innerHTML = `${lab(L.tempo_star)} lets the attacker recognise this person in <b>${n("tempo_star")} of ${p.eval_clips.length}</b> held-out clips; ours in <b>${n("ours")}</b>.`;
+  $("pagg").innerHTML = `recording re-identification ${trio(B("charades", 2))}`;
+  const T = R.toyota;
+  $("tframes").innerHTML = T.strip.map((s) => `<figure><button type="button" class="zoombtn" aria-label="Enlarge: camera ${esc(s.camera)}, session ${esc(s.session)}"><img src="${s.img}" alt="Resident ${esc(T.subject)}, camera ${esc(s.camera)}" loading="lazy"></button><figcaption>camera ${esc(s.camera)} · session ${esc(s.session)}<br>label: ${esc(s.activity)}</figcaption></figure>`).join("");
+  wireZoom("pframes"); wireZoom("tframes");
+  $("tagg").innerHTML = `clip re-identification ${trio(B("tsh", 1))}; cross-camera identity ${trio(B("tsh", 3))}`;
+}
+let linkSeen = false, linkTimers = [], cmpTimers = [];
+function animateLink() {
+  for (const t of linkTimers) clearTimeout(t); linkTimers = [];
+  if (reduceMotion) return;
+  const rows = [...$("pdots").querySelectorAll(".drow")];
+  const total = rows.length ? rows[0].querySelectorAll(".dot").length : 0, step = Math.max(35, Math.min(90, 2600 / total));
+  for (const r of rows) {
+    const dots = [...r.querySelectorAll(".dot")], cnt = r.querySelector(".count");
+    dots.forEach((d) => { d.dataset.hit = d.classList.contains("hit") ? "1" : ""; d.className = "dot pend"; });
+    cnt.textContent = `0 / ${cnt.dataset.t}`;
+    let shown = 0;
+    dots.forEach((d, j) => linkTimers.push(setTimeout(() => {
+      d.className = "dot" + (d.dataset.hit ? " hit pop" : "");
+      if (d.dataset.hit) shown += 1;
+      cnt.textContent = `${shown} / ${cnt.dataset.t}`;
+    }, 300 + j * step)));
+  }
+}
+let zoomList = [], zoomAt = 0;
+function showZoom(i) {
+  zoomAt = (i + zoomList.length) % zoomList.length;
+  const f = zoomList[zoomAt];
+  $("zoomimg").src = f.querySelector("img").getAttribute("src"); $("zoomimg").alt = f.querySelector("img").alt;
+  $("zoomcap").innerHTML = f.querySelector("figcaption").innerHTML;
+  $("zoompos").textContent = `${zoomAt + 1} / ${zoomList.length}`;
+}
+function wireZoom(stripId) {
+  const figs = [...$(stripId).querySelectorAll("figure")];
+  figs.forEach((f, i) => f.querySelector(".zoombtn").addEventListener("click", () => {
+    zoomList = figs; showZoom(i); const d = $("zoom"); if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }));
+}
+function renderRecon() {
+  const G = DATA.recon;
+  $("recgrid").innerHTML = "<thead><tr>" + G.columns.map((c) => `<th class="${c.ours ? "ours" : ""}">${lab(c.label)}</th>`).join("") + "</tr></thead><tbody>" +
+    G.tiles.map((t, k) => "<tr>" + G.columns.map((c) => c.key === "original"
+      ? `<td><img src="${t[c.key]}" alt="${esc(c.label)}, example ${k + 1}" loading="lazy"></td>`
+      : `<td class="${c.ours ? "ours" : ""}"><button type="button" class="tilebtn" data-k="${k}" data-c="${c.key}" aria-label="Compare ${esc(c.label)} with the original frame, example ${k + 1}"><img src="${t[c.key]}" alt="" loading="lazy"></button></td>`).join("") + "</tr>").join("") + "</tbody>";
+  for (const b of $("recgrid").querySelectorAll(".tilebtn")) b.addEventListener("click", () => openCmp(+b.dataset.k, b.dataset.c));
+}
+function setCmp(v) {
+  v = Math.max(0, Math.min(100, v));
+  $("cmprange").value = String(v);
+  $("cmporig").style.clipPath = `inset(0 ${100 - v}% 0 0)`;
+  $("cmpline").style.left = `${v}%`;
+}
+function openCmp(k, key) {
+  const G = DATA.recon, col = G.columns.find((c) => c.key === key);
+  $("cmprec").src = G.tiles[k][key]; $("cmporig").src = G.tiles[k].original;
+  $("cmptitle").innerHTML = `Example ${k + 1}: original frame (left of the divider) vs ${lab(col.label)} (right)`;
+  setCmp(50);
+  const d = $("cmp");
+  if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+  for (const t of cmpTimers) clearTimeout(t); cmpTimers = [];
+  if (!reduceMotion) {                                  // short intro sweep so the divider is noticed
+    [85, 15, 50].forEach((t, i) => cmpTimers.push(setTimeout(() => { $("cmporig").style.transition = $("cmpline").style.transition = "all 0.5s ease"; setCmp(t); }, 250 + i * 600)));
+    cmpTimers.push(setTimeout(() => { $("cmporig").style.transition = $("cmpline").style.transition = ""; }, 2200));
+  }
+}
+function renderAbout() {
+  const seen = new Set(), rows = [];
+  for (const d of ["charades", "tsh"]) for (const q of DATA.questions[d]) if (!seen.has(q.key)) { seen.add(q.key); rows.push(q); }
+  $("qa").innerHTML = rows.map((q) => `<dt>${esc(q.kind)}</dt><dd>${esc(q.text)}</dd>`).join("");
+}
+for (const b of document.querySelectorAll("[data-v]")) b.addEventListener("click", () => setView(b.dataset.v));
+$("vecstrip").innerHTML = "<i></i>".repeat(64);
+$("vid").addEventListener("error", () => { $("vidfail").hidden = false; });
+$("replay").addEventListener("click", animateLink);
+$("zoomclose").addEventListener("click", () => { const d = $("zoom"); if (d.close) d.close(); else d.removeAttribute("open"); });
+$("zoomprev").addEventListener("click", () => showZoom(zoomAt - 1));
+$("zoomnext").addEventListener("click", () => showZoom(zoomAt + 1));
+$("zoom").addEventListener("keydown", (e) => { if (e.key === "ArrowLeft") showZoom(zoomAt - 1); if (e.key === "ArrowRight") showZoom(zoomAt + 1); });
+$("cmpclose").addEventListener("click", () => { const d = $("cmp"); if (d.close) d.close(); else d.removeAttribute("open"); });
+$("cmprange").addEventListener("input", (e) => setCmp(+e.target.value));
+(() => { const box = $("cmpbox"); let drag = false;
+  const at = (e) => { const r = box.getBoundingClientRect(); setCmp(100 * (e.clientX - r.left) / r.width); };
+  box.addEventListener("pointerdown", (e) => { for (const t of cmpTimers) clearTimeout(t); $("cmporig").style.transition = $("cmpline").style.transition = ""; drag = true; box.setPointerCapture(e.pointerId); at(e); });
+  box.addEventListener("pointermove", (e) => { if (drag) at(e); });
+  box.addEventListener("pointerup", () => { drag = false; }); })();
+try { new IntersectionObserver((es, o) => { if (es.some((e) => e.isIntersecting)) { linkSeen = true; animateLink(); o.disconnect(); } }, {threshold: 0.4}).observe($("pdots")); } catch (e) {}
+renderBanner(); renderMulti(); renderThumbs();
+for (const g of document.querySelectorAll(".hlsvg g.ser")) { g.addEventListener("mouseenter", () => highlight(g.dataset.k)); g.addEventListener("mouseleave", () => highlight(null)); }
+for (const l of document.querySelectorAll(".mlegend [data-k]")) { l.addEventListener("mouseenter", () => highlight(l.dataset.k)); l.addEventListener("mouseleave", () => highlight(null)); } selectClip(); renderLink(); renderRecon(); renderAbout();
+requestAnimationFrame(tick);
+</script>
+<script>
+document.getElementById("themetoggle").addEventListener("click", () => {
+  const dark = document.documentElement.dataset.theme !== "dark";
+  if (dark) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem("dark_mode", dark ? "1" : "0"); } catch (e) {}
+});
+document.getElementById("copybib").addEventListener("click", async (e) => {
+  try { await navigator.clipboard.writeText(document.getElementById("bib").textContent); e.target.textContent = "Copied"; }
+  catch (err) { e.target.textContent = "Select and copy"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1600);
+});
+</script>
+</body>
+</html>
